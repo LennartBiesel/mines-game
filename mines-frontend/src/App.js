@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import LossOverlay from "./LossOverlay";
 import EndRoundOverlay from "./EndRoundOverlay";
+import RevealGrid from "./RevealGrid";
 import {
   playCling,
   playMultiplierTone,
@@ -31,6 +32,22 @@ const API = "http://localhost:8000";
 
     const [picks, setPicks] = useState(0);
 
+    const [revealing, setRevealing] = useState(false);
+    const onLossSequenceDone = () => {
+      setLost(false);      // 🔴 THIS IS THE MISSING LINE
+    };
+
+
+    const [lossStats, setLossStats] = useState({
+      cleared: 0,
+      nextMultiplier: 0,
+      nextAmount: "0.00"
+    });
+
+
+  const onLossMessageDone = () => {
+    setRevealing(true);
+  };
 
 
   // flash animation when multiplier increases
@@ -58,6 +75,7 @@ const API = "http://localhost:8000";
 
 
   const startGame = async () => {
+    setRevealing(false);
     setPicks(0);
     const res = await fetch(`${API}/start`, {
       method: "POST",
@@ -98,14 +116,24 @@ const API = "http://localhost:8000";
     }
     if (data.game_over) {
       playLoseSound();
+
+      const cleared = picks;
+      const hypotheticalNextMultiplier = (
+        multiplier * ((25 - mines - cleared) / (25 - cleared))
+      ).toFixed(2);
+
+      const hypotheticalAmount = (bet * hypotheticalNextMultiplier).toFixed(2);
+
+      setLossStats({
+        cleared,
+        nextMultiplier: hypotheticalNextMultiplier,
+        nextAmount: hypotheticalAmount
+      });
+
       setLost(true);
       setMultiplier(0);
 
-      await revealGrid(gameId);
-
-      setRoundWin(false);
-      setRoundAmount("0.00");
-      setRoundEnded(true);
+      await revealGrid(gameId); // map shown AFTER message
 
       setGameId(null);
     }
@@ -204,7 +232,18 @@ const API = "http://localhost:8000";
 
         {/* GRID */}
        <div style={{ position: "relative" }}>
-          <LossOverlay show={lost} />
+        <LossOverlay
+          show={lost}
+          clearedTiles={lossStats.cleared}
+          nextMultiplier={lossStats.nextMultiplier}
+          nextAmount={lossStats.nextAmount}
+          onReplay={replay}
+          onMessageDone={() => {
+            setRevealing(true);
+            onLossSequenceDone();
+          }}
+        />
+
 
           <EndRoundOverlay
             show={roundEnded}
@@ -213,27 +252,32 @@ const API = "http://localhost:8000";
             onReplay={replay}
           />
 
-          <div style={styles.grid}>
-            {grid.map((v, i) => (
-              <button
-                key={i}
-                onClick={() => clickTile(i)}
-                disabled={!gameId}
-                className="tile"
-                style={{
-                  ...styles.tile,
-                  background:
-                    v === "hidden"
-                      ? "#2f2f2f"
-                      : v === "safe"
-                      ? "#4caf50"
-                      : "#f44336"
-                }}
-              >
-                {v === "mine" ? "💣" : ""}
-              </button>
-            ))}
-          </div>
+          {revealing ? (
+            <RevealGrid grid={grid} />
+          ) : (
+            <div style={styles.grid}>
+              {grid.map((v, i) => (
+                <button
+                  key={i}
+                  onClick={() => clickTile(i)}
+                  disabled={!gameId}
+                  className="tile"
+                  style={{
+                    ...styles.tile,
+                    background:
+                      v === "hidden"
+                        ? "#2f2f2f"
+                        : v === "safe"
+                        ? "#4caf50"
+                        : "#f44336"
+                  }}
+                >
+                  {v === "mine" ? "💣" : ""}
+                </button>
+              ))}
+            </div>
+          )}
+
         </div>
       </div>
       {/* CSS */}
